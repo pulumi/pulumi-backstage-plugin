@@ -21,9 +21,7 @@
     "directory": "plugins/catalog-backend-module-pulumi"
   },
   "publishConfig": {
-    "access": "public",
-    "main": "src/index.ts",
-    "types": "src/index.ts"
+    "access": "public"
   },
   "exports": {
     ".": "./src/index.ts",
