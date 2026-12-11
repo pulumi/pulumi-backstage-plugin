@@ -1,10 +1,6 @@
-permissions: write-all # Equivalent to default permissions plus id-token: write
-env:
-  ESC_ACTION_OIDC_AUTH: true
-  ESC_ACTION_OIDC_ORGANIZATION: pulumi
-  ESC_ACTION_OIDC_REQUESTED_TOKEN_TYPE: urn:pulumi:token-type:access_token:organization
-  ESC_ACTION_ENVIRONMENT: imports/github-secrets
-  ESC_ACTION_EXPORT_ENVIRONMENT_VARIABLES: false
+permissions:
+  contents: read
+  id-token: write # npm trusted publishing (OIDC)
 name: Publish Package to npmjs
 on:
   release:
@@ -13,42 +9,21 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-    - name: Fetch secrets from ESC
-      id: esc-secrets
-      uses: pulumi/esc-action@v1
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
       with: # get all the tags from git
         fetch-depth: 0
-    - uses: actions/setup-node@v3
+    # No registry-url: it makes setup-node write an .npmrc and export a placeholder
+    # NODE_AUTH_TOKEN; trusted publishing wants no token. npm defaults to npmjs.org.
+    # Node 24 bundles npm >= 11.5.1, which trusted publishing requires.
+    - uses: actions/setup-node@0a44ba7841725637a19e28fa30b79a866c81b0a6 # v4.0.4
       with:
-        node-version: '20.x'
+        node-version: '24.x'
     - run: yarn install
-    - run: |
-        cd backstage-plugin-pulumi
-        #yarn install --frozen-lockfile
-        
-        # copy over the example npmrc file and publish
-        cp ../../hack/.npmrc.example .npmrc
-        cp ../../hack/publish.sh publish.sh
-        ./publish.sh
-        cd ..
-        
-        cd backstage-scaffolder-backend-pulumi
-        #yarn install --frozen-lockfile
-        
-        # copy over the example npmrc file and publish
-        cp ../../hack/.npmrc.example .npmrc
-        cp ../../hack/publish.sh publish.sh
-        ./publish.sh
-        cd ..
-        
-        cd catalog-backend-module-pulumi
-        #yarn install --frozen-lockfile
-        
-        # copy over the example npmrc file and publish
-        cp ../../hack/.npmrc.example .npmrc
-        cp ../../hack/publish.sh publish.sh
-        ./publish.sh
+    # Each plugin is built and packed with yarn and published with `npm publish`,
+    # authenticating via npm trusted publishing: https://docs.npmjs.com/trusted-publishers
+    - name: Publish plugins
       working-directory: plugins
-      env:
-        NPM_TOKEN: ${{ steps.esc-secrets.outputs.NPM_TOKEN }}
+      run: |
+        for plugin in backstage-plugin-pulumi backstage-scaffolder-backend-pulumi catalog-backend-module-pulumi; do
+          (cd "$plugin" && ../../hack/publish.sh)
+        done

@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
+# Builds and publishes the plugin in the current directory to npm.
+#
+# Authentication uses npm trusted publishing (OIDC) from GitHub Actions, so no
+# npm token is needed: https://docs.npmjs.com/trusted-publishers
+# Yarn cannot publish with trusted publishing, so yarn builds and packs the
+# plugin (`yarn pack` also resolves `workspace:` dependencies) and the npm CLI
+# (>= 11.5.1) publishes the resulting tarball.
 
-set -e
+set -euo pipefail
 set -x
 
 # e.g.
@@ -10,11 +17,7 @@ NEW_VERSION=$(git describe --always --tags --match "v*")
 
 # npm requires that leading v to be stripped to be "valid semver"
 # e.g. 0.6.0
-STRIPPED_NEW_VERSION=$(echo $NEW_VERSION | sed -e 's/^v//')
-
-echo "npmAuthToken: $NPM_TOKEN" >> ../../.yarnrc.yml
-
-cat ../../.yarnrc.yml
+STRIPPED_NEW_VERSION=$(echo "$NEW_VERSION" | sed -e 's/^v//')
 
 jq --arg new_version "$STRIPPED_NEW_VERSION" '.version = $new_version' package.json > tmp.json && mv tmp.json package.json
 
@@ -22,7 +25,6 @@ yarn clean
 yarn tsc
 yarn build
 
-# don't git commit or push
-yarn npm publish --tag latest --access public #--new-version $STRIPPED_NEW_VERSION --no-git-tag-version
+yarn pack --out package.tgz
 
-yq eval 'del(.npmAuthToken)' -i ../../.yarnrc.yml
+npm publish ./package.tgz --tag latest --access public
